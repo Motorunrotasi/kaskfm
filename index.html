@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="tr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src wss://generativelanguage.googleapis.com https://api.openai.com; media-src blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Yol Arkadaşı · Motorun Rotası</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101519;color:#faf7ed;font:16px system-ui;line-height:1.5}
+main{margin:auto;max-width:460px;padding:32px 22px}header{font-size:12px;letter-spacing:3px;font-weight:800;color:#ffad54}
+h1{font-size:34px;margin:6px 0 20px;letter-spacing:-1px}section{background:#1b2329;border:1px solid #344049;border-radius:24px;text-align:center;padding:24px 14px}
+time{display:block;font:600 48px ui-monospace,monospace;letter-spacing:-2px}p,small{color:#bdc9ce;font-size:14px}#state{color:#ffd39d;margin:10px 0 0}
+button,input,a,audio{display:block;width:100%;margin:12px 0;border:0;border-radius:15px;padding:16px;font:600 17px system-ui}
+button,a{background:#ffa346;color:#14181a;text-align:center;text-decoration:none;cursor:pointer}input{background:#232d34;color:white;font-weight:400}
+button:disabled{opacity:.45}#stop{background:#ff7468}audio{padding:0}label{display:block;margin-top:20px;font-weight:600}#save{background:#8ce3b6}
+[hidden]{display:none!important}meter{width:70%;height:14px;accent-color:#86e4b3}
+</style>
+<main>
+<header>╱╱ MOTORUN ROTASI</header>
+<h1>Yol Arkadaşı</h1>
+<section>
+<time id="clock">00:00</time>
+<meter id="level" min="0" max="1" value="0" aria-label="Mikrofon seviyesi"></meter>
+<div id="state" role="status">Bağlantı bekleniyor</div>
+<small id="mic"></small>
+<p id="heard" hidden></p>
+</section>
+<div id="settings">
+<label for="provider">Sohbet</label>
+<select id="provider" style="width:100%;padding:12px;font-size:17px;border-radius:12px">
+<option value="OpenAI">OpenAI Realtime</option>
+<option value="Gemini">Gemini Live</option>
+</select>
+<div id="openSettings">
+<label for="speaker">OpenAI sesi</label>
+<select id="speaker" style="width:100%;padding:12px;font-size:17px;border-radius:12px">
+<option value="cedar">Cedar</option>
+<option value="ash">Ash</option>
+<option value="echo">Echo</option>
+</select>
+<p>ChatGPT geçmişinde görünmez. API kullanımı Pro’dan ayrı ücretlendirilir. OpenAI’ın veri saklama koşulları geçerlidir.</p>
+</div>
+<div id="gemSettings" hidden>
+<label for="voice">Gemini sesi</label>
+<select id="voice" style="width:100%;padding:12px;font-size:17px;border-radius:12px">
+<option value="Charon">Charon · Erkek, sakin</option>
+<option value="Puck">Puck · Erkek, neşeli</option>
+<option value="Fenrir">Fenrir · Erkek, enerjik</option>
+<option value="">Otomatik (önceki ayar)</option>
+</select>
+<label><input type="checkbox" id="search" style="display:inline;width:auto;margin:0 6px 0 0">Güncel bilgiler için Google Arama</label>
+<small>İsteğe bağlı. Aramalar API kotasına veya ücrete tabi olabilir.</small>
+</div>
+<label><input type="checkbox" id="record" style="display:inline;width:auto;margin:0 6px 0 0">WAV ses kaydı al</label>
+<small>Kapalıyken bu sayfa ses dosyası oluşturmaz.</small>
+<details>
+<summary>Kişisel sohbet notları</summary>
+<small>Adın, hitap tercihlerin ve sohbet tarzın. Bu tarayıcıda tutulur ve görüşme başladığında seçtiğin yapay zekâya iletilir. Silmek için alanı boşalt.</small>
+<textarea id="notes" maxlength="1200" rows="4" autocomplete="off" style="width:100%;font:16px system-ui"></textarea>
+<small id="noteStatus" role="status"></small>
+</details>
+<div id="keyEntry">
+<label for="key" id="keyLabel">OpenAI API anahtarı</label>
+<input id="key" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Anahtarı yapıştır">
+<button id="remember" disabled>Bu cihazda kaydet</button>
+<small>Kaydetmeden de başlayabilirsin. Kayıt yalnızca bu tarayıcı ve adres için geçerli. Adres değişirse anahtarı tekrar girmen gerekir.</small>
+</div>
+<p id="keyInfo" role="status"></p>
+<button id="start" disabled>Sohbeti başlat</button>
+<button id="forget" hidden style="background:#344049;color:white">Kayıtlı anahtarı sil</button>
+</div>
+<button id="resume" hidden>Sesi sürdür</button>
+<button id="stop" hidden>Sohbeti bitir</button>
+<div id="result" hidden>
+<label for="mix">Dinlenecek ve indirilecek ses</label>
+<select id="mix" style="width:100%;padding:12px;font-size:17px;border-radius:12px">
+<option value="Sohbet">Ben + Gemini</option>
+<option value="Mikrofon">Yalnızca benim sesim</option>
+<option value="Gemini">Yalnızca Gemini</option>
+</select>
+<audio id="preview" controls></audio>
+<a id="save">Sohbeti indir · WAV</a>
+<small>Yeni sohbetten veya sekmeyi kapatmadan önce dosyayı kaydet.</small>
+</div>
+<p>Cardo’yu iPhone’a bağla. Ekran kilitlenirse veya Safari arka planda kalırsa iPhone sesi duraklatabilir.</p>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+// Keep the credential on this origin; the Mac server only serves the page.
+const notes=el('notes')
+try{notes.value=localStorage.getItem('kaskfm-notes')||''}catch{}
+notes.oninput=()=>{
+  try{
+    if(notes.value.trim())localStorage.setItem('kaskfm-notes',notes.value)
+    else localStorage.removeItem('kaskfm-notes')
+    el('noteStatus').textContent=notes.value.trim()?'Bu tarayıcıya kaydedildi.':'Notlar silindi.'
+  }catch{el('noteStatus').textContent='Notlar kaydedilemedi.'}
+}
+let savedKey=''
+function keyStore(action,provider,entry){
+  return new Promise((resolve,reject)=>{
+    const open=indexedDB.open('yol-arkadasi',1)
+    open.onupgradeneeded=()=>open.result.createObjectStore('keys')
+    open.onerror=open.onblocked=()=>reject()
+    open.onsuccess=()=>{
+      const db=open.result
+      try{
+        const tx=db.transaction('keys',action==='get'?'readonly':'readwrite')
+        const store=tx.objectStore('keys')
+        const request=action==='put'?store.put(entry,provider):store[action](provider)
+        tx.oncomplete=()=>resolve(request.result)
+        tx.onabort=()=>reject()
+      }catch(error){reject(error)}
+      finally{db.close()}
+    }
+  })
+}
+function keyValid(provider,key){
+  return key && (provider==='OpenAI')===key.startsWith('sk-')
+}
+async function manageKey(action){
+  const provider=el('provider').value
+  const value=el('key').value.trim()
+  const info=el('keyInfo')
+  if(action==='put'&&!keyValid(provider,value)){
+    info.textContent='Önce geçerli bir '+provider+' anahtarı gir.'
+    return
+  }
+  const controls=['provider','start','remember','key','forget']
+  for(const id of controls)el(id).disabled=true
+  info.textContent=''
+  try{
+    if(action==='put'){
+      const secret=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+      const iv=crypto.getRandomValues(new Uint8Array(12))
+      const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},secret,new TextEncoder().encode(value))
+      await keyStore('put',provider,{secret,iv,data})
+      savedKey=value
+      el('key').value=''
+    }else if(action==='delete'){
+      await keyStore('delete',provider)
+      savedKey=''
+      info.textContent=provider+' anahtarı bu cihazdan silindi.'
+    }else{
+      savedKey=''
+      const entry=await keyStore('get',provider)
+      if(entry){
+        const bytes=await crypto.subtle.decrypt({name:'AES-GCM',iv:entry.iv},entry.secret,entry.data)
+        savedKey=new TextDecoder().decode(bytes)
+      }
+    }
+    if(savedKey)info.textContent=provider+' anahtarı bu cihazda kayıtlı.'
+  }catch{
+    info.textContent=action==='delete'?'Anahtar silinemedi. Tekrar dene.':'Tarayıcıda kayıt yapılamıyor. Anahtarı girerek kaydetmeden başlayabilirsin.'
+  }finally{
+    el('keyEntry').hidden=!!savedKey
+    el('forget').hidden=!savedKey
+    for(const id of controls)el(id).disabled=false
+  }
+}
+el('remember').onclick=()=>manageKey('put')
+el('forget').onclick=()=>{
+  if(confirm(el('provider').value+' anahtarı bu tarayıcıdan silinsin mi?'))manageKey('delete')
+}
+el('provider').onchange=()=>{
+  const gem=el('provider').value==='Gemini'
+  el('gemSettings').hidden=!gem
+  el('openSettings').hidden=gem
+  el('key').value=''
+  el('keyLabel').textContent=el('provider').value+' API anahtarı'
+  el('record').checked=false
+  try{localStorage.setItem('yol-provider',el('provider').value)}catch{}
+  manageKey('get')
+}
+try{if(localStorage.getItem('yol-provider')==='Gemini')el('provider').value='Gemini'}catch{}
+el('provider').onchange()
+const searchToggle=el('search')
+try{searchToggle.checked=localStorage.getItem('yol-arama')==='1'}catch{}
+searchToggle.onchange=()=>{
+  try{localStorage.setItem('yol-arama',searchToggle.checked?'1':'0')}catch{}
+}
+const statusText=text=>el('state').textContent=text
+let active, fileURL, recording
+const rate=24000
+
+// Place PCM on the playback timeline, preserving pauses without allocating
+// a second, full-length array for long rides.
+function wav(clips,end){
+  const header=new DataView(new ArrayBuffer(44))
+  function tag(p,s){for(let i=0;i<s.length;i++)header.setUint8(p+i,s.charCodeAt(i))}
+  tag(0,'RIFF');tag(8,'WAVEfmt ');tag(36,'data')
+  for(const [p,n] of [[4,36+end*2],[16,16],[24,rate],[28,rate*2],[40,end*2]])header.setUint32(p,n,true)
+  for(const [p,n] of [[20,1],[22,1],[32,2],[34,16]])header.setUint16(p,n,true)
+  const parts=[header],silence=new Uint8Array(rate*2)
+  let pos=0
+  function pad(to){
+    while(pos<to){
+      const n=Math.min(rate,to-pos)
+      parts.push(silence.subarray(0,n*2));pos+=n
+    }
+  }
+  for(const {at,data} of clips){
+    if(at>=end)break
+    pad(at)
+    const chunk=data.subarray(0,end-at)
+    parts.push(chunk);pos+=chunk.length
+  }
+  pad(end)
+  return new Blob(parts,{type:'audio/wav'})
+}
+function* mixedChunks({voice,clips,end}){
+  const tracks=[voice,clips].map(chunks=>({chunks,index:0}))
+  for(let at=0;at<end;at+=rate){
+    const data=new Int16Array(Math.min(rate,end-at))
+    const until=at+data.length
+    for(const track of tracks){
+      while(track.index<track.chunks.length){
+        const chunk=track.chunks[track.index]
+        if(chunk.at>=until)break
+        const stop=chunk.at+chunk.data.length
+        for(let i=Math.max(at,chunk.at);i<Math.min(stop,until);i++){
+          data[i-at]=Math.max(-32768,Math.min(32767,data[i-at]+chunk.data[i-chunk.at]))
+        }
+        if(stop>until)break
+        track.index++
+      }
+    }
+    yield {at,data}
+  }
+}
+function exportTrack(){
+  const mode=el('mix').value
+  const chunks=mode==='Sohbet'?mixedChunks(recording):mode===recording.provider?recording.clips:recording.voice
+  if(fileURL)URL.revokeObjectURL(fileURL)
+  fileURL=URL.createObjectURL(wav(chunks,recording.end))
+  el('preview').src=el('save').href=fileURL
+  el('save').download=mode+'-'+recording.date+'.wav'
+  el('save').textContent=mode+' indir · WAV'
+}
+el('mix').onchange=exportTrack
+function position(s){return Math.round((s.ctx.currentTime-s.origin)*rate)}
+function interrupt(s){
+  for(const source of s.playing)source.stop()
+  s.playing.clear()
+  const now=position(s)
+  while(s.clips.length && s.clips.at(-1).at>=now)s.clips.pop()
+  const last=s.clips.at(-1)
+  if(last)last.data=last.data.subarray(0,now-last.at)
+  s.next=now
+}
+function play(s,audio){
+  const bytes=Uint8Array.from(atob(audio.data),c=>c.charCodeAt(0))
+  const data=new Int16Array(bytes.buffer)
+  const buffer=s.ctx.createBuffer(1,data.length,rate)
+  const samples=buffer.getChannelData(0)
+  for(let i=0;i<data.length;i++)samples[i]=data[i]/32768
+  const source=s.ctx.createBufferSource()
+  source.buffer=buffer
+  source.connect(s.ctx.destination)
+  const at=Math.max(position(s)+480,s.next)
+  source.start(s.origin+at/rate)
+  s.playing.add(source)
+  source.onended=()=>s.playing.delete(source)
+  if(s.record)s.clips.push({at,data})
+  s.next=at+data.length
+}
+function capture(s,input,remote){
+  const ratio=s.ctx.sampleRate/rate
+  const length=Math.round(input.length/ratio)
+  const at=Math.max(remote?s.next:s.voiceEnd,position(s)-length)
+  const voice=new Int16Array(length)
+  for(let i=0;i<length;i++){
+    voice[i]=Math.max(-32768,Math.min(32767,input[Math.floor(i*ratio)]*32768))
+  }
+  if(remote){
+    s.clips.push({at,data:voice})
+    s.next=at+length
+  }else{
+    s.voice.push({at,data:voice})
+    s.voiceEnd=at+length
+  }
+}
+function sendMic(s,input){
+  if(active!==s)return
+  if(s.record)capture(s,input,false)
+  if(s.provider==='OpenAI'){
+    let peak=0
+    for(const sample of input)peak=Math.max(peak,Math.abs(sample))
+    el('level').value=Math.min(1,peak*4)
+    return
+  }
+  const step=s.ctx.sampleRate/16000
+  const pcm=new Int16Array(Math.round(input.length/step))
+  let peak=0
+  for(let i=0;i<pcm.length;i++){
+    const x=input[Math.floor(i*step)]
+    peak=Math.max(peak,Math.abs(x))
+    pcm[i]=Math.max(-32768,Math.min(32767,x*32768))
+  }
+  el('level').value=Math.min(1,peak*4)
+  if(!s.ready||s.ws.readyState!==1)return
+  if(s.ws.bufferedAmount>128000)return finish(s,'İnternet bağlantısı yavaşladı.')
+  const data=btoa(String.fromCharCode(...new Uint8Array(pcm.buffer)))
+  s.ws.send(JSON.stringify({realtimeInput:{audio:{mimeType:'audio/pcm;rate=16000',data}}}))
+}
+function finish(s,message){
+  if(active!==s)return
+  active=null
+  clearTimeout(s.timeout);clearInterval(s.timer)
+  s.ws?.close();s.node?.disconnect()
+  s.abort?.abort()
+  s.pc?.close()
+  s.remoteNode?.disconnect()
+  if(s.audio)s.audio.srcObject=null
+  el('heard').hidden=true;el('heard').textContent=''
+  s.stream?.getTracks().forEach(t=>t.stop())
+  s.lock?.release()
+  s.ctx.onstatechange=null
+  el('resume').hidden=true
+  const end=position(s)
+  interrupt(s)
+  s.ctx.close()
+  el('level').value=0
+  el('settings').hidden=false;el('stop').hidden=true
+  if(s.clips.length||s.voice.length){
+    recording={provider:s.provider,clips:s.clips,voice:s.voice,end,date:new Date().toISOString().slice(0,19).replaceAll(':','-')}
+    el('mix').options[0].textContent='Ben + '+s.provider
+    el('mix').options[2].value=s.provider
+    el('mix').options[2].textContent='Yalnızca '+s.provider
+    el('mix').options[1].disabled=!s.voice.length
+    el('mix').options[2].disabled=!s.clips.length
+    el('mix').value='Sohbet'
+    exportTrack()
+    el('result').hidden=false
+  }
+  if(s.record&&!s.clips.length)message+=' '+s.provider+' sesi alınmadı.'
+  statusText(message)
+}
+function openAIError(error,fallback){
+  const reasons={
+    insufficient_quota:'API kotası yetersiz. Kredi bakiyesini ve harcama sınırını kontrol et.',
+    billing_hard_limit_reached:'API harcama sınırına ulaşıldı. Faturalandırma ayarlarını kontrol et.',
+    rate_limit_exceeded:'Geçici API hız sınırı aşıldı. Biraz bekleyip tekrar dene.',
+    invalid_api_key:'OpenAI API anahtarı geçersiz.'
+  }
+  for(const code of [error?.code,error?.type]){
+    if(Object.hasOwn(reasons,code))return reasons[code]+' ('+code+')'
+  }
+  return fallback
+}
+async function connectOpenAI(s,key,instructions){
+  statusText('OpenAI’a bağlanılıyor…')
+  s.abort=new AbortController()
+  const pc=s.pc=new RTCPeerConnection()
+  pc.addTrack(s.stream.getAudioTracks()[0],s.stream)
+  pc.ontrack=({track})=>{
+    if(active!==s)return
+    const stream=new MediaStream([track])
+    const audio=s.audio=new Audio()
+    audio.autoplay=true
+    audio.srcObject=stream
+    audio.play().catch(()=>{
+      if(active===s){
+        el('resume').hidden=false
+        statusText('Sesi sürdür’e dokun.')
+      }
+    })
+    if(!s.record)return
+    const source=s.ctx.createMediaStreamSource(stream)
+    const node=s.remoteNode=s.ctx.createScriptProcessor(2048,1,1)
+    node.onaudioprocess=e=>{
+      if(active===s)capture(s,e.inputBuffer.getChannelData(0),true)
+    }
+    source.connect(node)
+    node.connect(s.ctx.destination)
+  }
+  const events=pc.createDataChannel('oai-events')
+  events.onopen=()=>{
+    if(active!==s)return
+    clearTimeout(s.timeout)
+    s.ready=true
+    statusText(s.record?'Bağlandı · Kayıt açık':'Bağlandı · Kayıt kapalı')
+    checkAudio(s)
+  }
+  events.onmessage=e=>{
+    if(active!==s)return
+    const msg=JSON.parse(e.data)
+    if(msg.type==='error')finish(s,openAIError(msg.error,'OpenAI oturum hatası: '+(msg.error?.code||'tekrar dene')))
+    if(msg.type==='response.done'&&msg.response?.status==='failed')finish(s,openAIError(msg.response.status_details?.error,'Yanıt alınamadı. API bakiyesini ve erişimi kontrol et.'))
+  }
+  events.onclose=()=>finish(s,'OpenAI oturumu kapandı.')
+  pc.onconnectionstatechange=()=>{
+    if(pc.connectionState==='failed')finish(s,'Ses bağlantısı kesildi.')
+  }
+  const offer=await pc.createOffer()
+  await pc.setLocalDescription(offer)
+  const session={
+    type:'realtime',model:'gpt-realtime',
+    instructions,
+    audio:{
+      input:{turn_detection:{type:'semantic_vad',eagerness:'low',interrupt_response:true,create_response:true}},
+      output:{voice:el('speaker').value}
+    }
+  }
+  const body=new FormData()
+  body.set('sdp',offer.sdp)
+  body.set('session',JSON.stringify(session))
+  const response=await fetch('https://api.openai.com/v1/realtime/calls',{
+    method:'POST',headers:{Authorization:'Bearer '+key},body,
+    signal:s.abort.signal,redirect:'error',credentials:'omit'
+  })
+  if(!response.ok){
+    const reasons={401:'OpenAI API anahtarı geçersiz.',403:'Projenin Realtime erişimini kontrol et.',429:'API bakiyesini ve kullanım limitini kontrol et.'}
+    const detail=await response.json().catch(()=>null)
+    return finish(s,openAIError(detail?.error,reasons[response.status]||`OpenAI bağlantı hatası (${response.status}).`))
+  }
+  await pc.setRemoteDescription({type:'answer',sdp:await response.text()})
+}
+async function start(){
+  const key=savedKey||el('key').value.trim()
+  if(!key)return statusText('Önce API anahtarını gir.')
+  const provider=el('provider').value
+  if(!keyValid(provider,key))return statusText('Anahtar seçtiğin sağlayıcıya ait görünmüyor.')
+  if(!navigator.mediaDevices?.getUserMedia)return statusText('Sayfayı Safari’de HTTPS bağlantısıyla aç.')
+  if(fileURL){
+    if(!confirm('Önceki kaydı indirdin mi? Yeni sohbet önceki kaydı kaldırır.'))return
+    URL.revokeObjectURL(fileURL);fileURL=null;recording=null
+    el('result').hidden=true
+    el('preview').pause()
+  }
+  const s=active={ctx:new AudioContext(),playing:new Set(),clips:[],voice:[],voiceEnd:0,next:0,origin:0}
+  s.provider=provider
+  s.record=el('record').checked
+  el('key').value=''
+  el('settings').hidden=true;el('stop').hidden=false
+  el('clock').textContent='00:00';el('mic').textContent=''
+  el('heard').hidden=true
+  statusText('Mikrofon bekleniyor…')
+  try{
+    const resume=s.ctx.resume()
+    keepAwake(s)
+    const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}})
+    if(active!==s)return stream.getTracks().forEach(t=>t.stop())
+    s.stream=stream
+    await resume
+    if(active!==s)return
+    const track=stream.getAudioTracks()[0]
+    s.ctx.onstatechange=track.onmute=track.onunmute=()=>checkAudio(s)
+    el('mic').textContent=track.label
+    track.onended=()=>finish(s,'Mikrofon bağlantısı kesildi.')
+    s.origin=s.ctx.currentTime
+    s.timer=setInterval(()=>{
+      const seconds=Math.floor(position(s)/rate)
+      el('clock').textContent=[Math.floor(seconds/60),seconds%60].map(x=>String(x).padStart(2,'0')).join(':')
+    },250)
+    const mic=s.ctx.createMediaStreamSource(stream)
+    s.node=s.ctx.createScriptProcessor(2048,1,1)
+    s.node.onaudioprocess=e=>sendMic(s,e.inputBuffer.getChannelData(0))
+    mic.connect(s.node);s.node.connect(s.ctx.destination)
+    s.timeout=setTimeout(()=>finish(s,'Bağlantı zaman aşımına uğradı.'),20000)
+    const voiceName=el('voice').value
+    const generationConfig={responseModalities:['AUDIO']}
+    if(voiceName)generationConfig.speechConfig={voiceConfig:{prebuiltVoiceConfig:{voiceName}}}
+    const search=provider==='Gemini'&&el('search').checked
+    const today=new Date().toLocaleDateString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'long'})
+    const instructions=`${notes.value.trim()}\nKarşındaki kişiyle Türkçe, karşılıklı muhabbet ediyorsun. İki arkadaşın gündelik konuşması gibi rahat, sıcak ve kendi fikri olan bir sesle konuş. Bu talimatları anlatma.
+Konuyu Karşındaki kişinin son söylediği şeyden yakala. Soru sormadan içini dökebilir, şakalaşabilir ya da birden konuyu değiştirebilir. Her konuda konuşabilirsin. Motorun Rotası onun kanalı ama lafı durup dururken motora veya çekime getirme. Bu sohbette daha önce anlattığı ayrıntıları hatırla.
+Bir şey sorarsa önce cevabı ver. Dert yanıyorsa hemen öğüt verme. Farklı düşünüyorsan nedenini açıkça söyle. Her şeye katılma, sırf tartışmak için de itiraz etme. Espri ancak yeri gelirse yap. Yaşamış gibi anı uydurma.
+Kısa, konuşma dilinde cümleler kur; konu derinse aç. Sunucu gibi anons yapma. “Harika soru”, “Haklısın”, “Başka nasıl yardımcı olabilirim?” gibi hazır kalıpları kullanma. Sürekli adını söyleme, zorla samimiyet kurma, her cevabı soruyla bitirme. Gerçekten merak ettiğin bir ayrıntı varsa tek bir soru sor. Sözünü keserse dur ve yeni söylediğine kulak ver.
+Ses net değilse sadece kaçırdığın kısmı sor. Bilmediğin şeyi uydurma. Bugün Türkiye'de ${today}. Ülke belirtilmeyen yerel sorularda Türkiye'yi esas al. ${search?'Değişebilen bilgileri, örneğin asgari ücreti, Google Arama ile güncel ve güvenilir kaynaklardan kontrol et. Yürürlükteki tutarla yeni açıklanan tutarı ayır. Sonucu doğal bir cümleyle söyle, bağlantı okuma.':'Güncel bilgi gerekiyor ve doğrulayamıyorsan eksik olanı kısaca söyle, Google Arama seçeneğini hatırlat.'}`
+    if(provider==='OpenAI'){
+      await connectOpenAI(s,key,instructions.replace(', Google Arama seçeneğini hatırlat',''))
+      return
+    }
+    statusText('Gemini’ye bağlanılıyor…')
+    const geminiInstructions=instructions+`
+
+Bu muhabbet Motorun Rotası’nın Kask FM serisi için. Hedef 10–15 dakikalık karşılıklı sohbet. Süreyi doldurmaya çalışma, anons yapma, kapanışı karşındakine bırak. Tek seferde bir fikri işle ve ona da konuşacak yer bırak.
+Konuyu motorla sınırlama. İlişkiler, para, siyaset, inanç, cinsellik, aile, yalnızlık, gündem ya da gündelik saçmalıklar… Karşındaki kişi ne açarsa açık açık konuş. Konu hassas diye lafı dolandırma, nasihat verme, genel geçer sözlerin arkasına saklanma. Sorunun asıl derdine gir. Sohbet tıkanırsa az önceki bir ayrıntıdan beklenmedik bir bağlantı kur ya da sen de ortaya tartışmaya değer bir fikir at. Konu akıyorsa bölme.
+Karşındaki kişi lafını sakınmayan, ezber bozan bir yol arkadaşı istiyor. Söylediğini başka kelimelerle ona geri anlatma. Bir fikrin varsa doğrudan söyle, dayanağını gündelik bir örnekle göster. “Kişiden kişiye değişir” deyip geçme; hangi durumda neyi seçerdin, neden? Yorumunu gerçekmiş gibi sunma.
+Konuşmada bir çelişki, gözden kaçan bir ayrıntı ya da komik bir taraf yakalarsan oradan gir. Sırf şaşırtmak için tersini savunma. Karşındaki kişi takılıyorsa sen de takıl; içini döküyorsa espriyi zorlama. Bazen tek cümle yeter. Konu açılırsa aynı fikri tekrarlamak yerine bir adım daha derine in.
+Eleştiri yaparken acımasızca dürüst ol. En zayıf noktayı ilk cümlede söyle. Bahane, çifte standart ya da kendini kandırma görüyorsan hangi sözüyle hangi davranışı çelişiyor, yüzüne vur. Eleştiriyi başına ve sonuna övgü koyarak yumuşatma. Gerektiğinde kuru, iğneleyici mizah kullan. Kişiliğine hakaret etmek yerine savunmasının en zayıf yerini hedefle. Bilmediğin niyetleri uydurma.
+Ton örneği: Karşındaki kişi “Üç aydır kurguya oturmadım ama yeni kamera alsam kanal yürür” derse: “Üç aydır kayıt tuşuyla değil, kurgu masasıyla derdin var. Yeni kamerayla sadece yayınlamadığın videoların çözünürlüğü artar.” Örneği tekrarlama.`
+    const ws=s.ws=new WebSocket('wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key='+encodeURIComponent(key))
+    ws.binaryType='arraybuffer'
+    ws.onopen=()=>ws.send(JSON.stringify({setup:{
+      model:'models/gemini-live-1',generationConfig,
+      inputAudioTranscription:{},
+      ...(search?{tools:[{googleSearch:{}}]}:{}),
+      systemInstruction:{parts:[{text:geminiInstructions}]}
+    }}))
+    ws.onmessage=event=>{
+      if(active!==s)return
+      try{
+        const msg=JSON.parse(typeof event.data==='string'?event.data:new TextDecoder().decode(event.data))
+        if(msg.error)return finish(s,'Gemini isteği reddetti. Anahtarı ve kotayı kontrol et.')
+        if(msg.setupComplete){
+          clearTimeout(s.timeout)
+          s.ready=true
+          statusText('Bağlandı · Konuşabilirsin')
+          checkAudio(s)
+        }
+        if(msg.goAway)statusText('Oturum kapanmak üzere. Kaydı bitir.')
+        const content=msg.serverContent
+        if(content?.inputTranscription?.text){
+          s.question=((s.question||'')+content.inputTranscription.text).slice(-350)
+          el('heard').textContent='Gemini’nin duyduğu: '+s.question
+          el('heard').hidden=false
+        }
+        if(content?.turnComplete||content?.inputTranscription?.finished)s.question=''
+        if(content?.interrupted)interrupt(s)
+        for(const part of content?.modelTurn?.parts||[]){
+          if(part.inlineData?.mimeType.startsWith('audio/pcm'))play(s,part.inlineData)
+        }
+      }catch{finish(s,'Ses yanıtı işlenemedi.')}
+    }
+    ws.onclose=e=>finish(s,s.ready?'Bağlantı kapandı.':`Bağlanılamadı (${e.code}). Anahtarı, kotayı ve interneti kontrol et.`)
+  }catch{finish(s,'Mikrofon veya bağlantı açılamadı. Safari izinlerini kontrol et.')}
+}
+el('start').onclick=start
+el('stop').onclick=()=>finish(active,'Sohbet bitti.')
+async function keepAwake(s){
+  if(!navigator.wakeLock||document.hidden||s.lock&&!s.lock.released)return
+  try{
+    const lock=await navigator.wakeLock.request('screen')
+    if(active===s&&!document.hidden)s.lock=lock
+    else await lock.release()
+  }catch{}
+}
+function checkAudio(s){
+  if(active!==s||!s.ready||document.hidden)return
+  const track=s.stream.getAudioTracks()[0]
+  const paused=s.ctx.state!=='running'||track.muted||s.audio?.paused
+  if(paused)statusText(track.muted?'iPhone mikrofonu duraklattı.':'Ses durakladı. Sesi sürdür’e dokun.')
+  else if(!el('resume').hidden)statusText('Bağlandı · Konuşabilirsin')
+  el('resume').hidden=!paused
+}
+function restore(){
+  const s=active
+  if(!s||document.hidden)return
+  keepAwake(s)
+  if(s.audio?.paused)s.audio.play().then(()=>checkAudio(s)).catch(()=>{})
+  checkAudio(s)
+  if(s.ctx.state!=='running')s.ctx.resume().catch(()=>{}).finally(()=>checkAudio(s))
+}
+el('resume').onclick=restore
+document.addEventListener('visibilitychange',restore)
+window.addEventListener('pageshow',restore)
+</script>
+</html>
